@@ -84,3 +84,7 @@ MSVC no hace falta nada extra.
 - `src/scan.rs` — lectura de las cinco fuentes, almacén `disabled.json` y
   operaciones de activar/desactivar.
 - `src/catalog.rs` — explicaciones, impacto y recomendación por programa.
+
+## Créditos
+
+Hecho con **Muse Ember**.
