@@ -241,11 +241,13 @@ pub fn scan_all() -> Vec<Entry> {
     let mut seen: HashSet<String> = HashSet::new();
 
     // 1) Registro Run (todos los hives habituales)
-    let reg_keys: [(&str, SourceKind, &str); 4] = [
+    let reg_keys: [(&str, SourceKind, &str); 6] = [
         ("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", SourceKind::RegistryUser, "HKCU"),
         ("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run", SourceKind::RegistryMachine, "HKLM"),
         ("HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", SourceKind::RegistryUser, "HKCU"),
+        ("HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce", SourceKind::RegistryMachine, "HKLM"),
         ("HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", SourceKind::RegistryMachine, "HKLM"),
+        ("HKCU\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Run", SourceKind::RegistryUser, "HKCU"),
     ];
     for (key, kind, hive) in reg_keys {
         if let Ok(out) = run_output("reg", &["query", key]) {
@@ -287,7 +289,7 @@ pub fn scan_all() -> Vec<Entry> {
         // encienden con Windows: no las contamos ni en «Desactivados».
         if !enabled && is_ms { continue; }
         let mut e = explain(&t.name, &t.action, is_ms);
-        if is_ms { e.third_party = false; e.protected = true; }
+        if is_ms { e.third_party = false; e.protected = false; } // Administrables con confirmación (impacto alto), no bloqueadas.
         let _ = &e;
         entries.push(Entry {
             id, name: t.name.clone(), kind: SourceKind::ScheduledTask,

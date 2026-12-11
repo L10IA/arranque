@@ -53,8 +53,10 @@ en vez de inventar una descripción.
 - Lo único que se guarda al desactivar algo es `disabled.json` en
   `%LOCALAPPDATA%\Arranque\` (y los accesos directos movidos a su subcarpeta
   `startup-disabled\`), para poder revertirlo todo.
-- Los servicios de Windows y los componentes de seguridad están protegidos:
-  la app no deja desactivarlos. Nada se ejecuta elevado sin que lo pidas con
+- Los servicios centrales de Windows están protegidos (apagarlos puede
+  romper el sistema); todo lo demás es administrable —con confirmación si
+  es de impacto alto o un servicio— desde los interruptores, o en lote con
+  «Apagar ahora las seguras» en el Resumen. Nada se ejecuta elevado sin que lo pidas con
   el botón «Reiniciar como administrador» (UAC de Windows).
 
 ## Uso

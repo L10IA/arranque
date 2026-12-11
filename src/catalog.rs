@@ -102,11 +102,11 @@ pub fn explain(name: &str, command: &str, from_windows: bool) -> Explanation {
     // --- Curado: programas reconocibles -------------------------------------
     if has("securityhealth") || has("windows security") || has("defender") {
         return ex("Icono de Seguridad de Windows en la bandeja. El antivirus sigue trabajando aunque quites el icono.",
-            "Windows Defender sigue protegiendo; solo desaparece su icono de la bandeja.", Impact::Alto, Recommendation::Dejar, false, true);
+            "Windows Defender sigue protegiendo; solo desaparece su icono de la bandeja.", Impact::Alto, Recommendation::Dejar, false, false);
     }
     if has("rtkauduservice") || has("realtek") && has("audio") || has("rtk") && has("service") {
         return ex("Utilidad de audio Realtek: atajos y ajustes de sonido de tu tarjeta.",
-            "El sonido sigue funcionando, pero pierdes atajos y ajustes automáticos del panel Realtek.", Impact::Medio, Recommendation::Dejar, false, true);
+            "El sonido sigue funcionando, pero pierdes atajos y ajustes automáticos del panel Realtek.", Impact::Medio, Recommendation::Dejar, false, false);
     }
     if has("onedrive") {
         return ex("Sincroniza tus archivos con tu cuenta de Microsoft (Documentos, Escritorio, Fotos…).",
@@ -195,7 +195,7 @@ pub fn explain(name: &str, command: &str, from_windows: bool) -> Explanation {
     }
     if has("antivirus") || has("security") || has("defender") || has("firewall") {
         return ex("Componente de seguridad.",
-            "Desactivarlo puede dejar huecos de protección. Déjalo activado.", Impact::Alto, Recommendation::Dejar, true, true);
+            "Desactivarlo puede dejar huecos de protección. Déjalo activado.", Impact::Alto, Recommendation::Dejar, true, false);
     }
     if has("appdata\\local\\programs") || has("appdata\\local") {
         return ex("Programa instalado solo para tu usuario (en AppData). No está identificado en la guía de Arranque.",

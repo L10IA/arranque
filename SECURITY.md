@@ -11,8 +11,10 @@ Notas de diseño relevantes:
 - Los cambios del sistema exigen los permisos normales de Windows; la app
   no eleva privilegios por sí misma (el botón «Reiniciar como
   administrador» abre una instancia nueva y elevada, con UAC).
-- Los servicios de Windows y los componentes de seguridad están marcados
-  «protegidos» y la app no permite desactivarlos.
+- Los servicios centrales de Windows están marcados «protegidos» y la app
+  no permite desactivarlos. Todo lo demás —incluidos servicios de terceros,
+  tareas de Microsoft y entradas del registro— es administrable, con
+  confirmación previa si es de impacto alto o un servicio.
 - Desactivar un servicio o algo de impacto alto pide confirmación previa.
 - Los comandos a `reg`/`schtasks`/`sc` se lanzan sin shell (argumentos
   separados), nunca concatenados en una cadena de shell.

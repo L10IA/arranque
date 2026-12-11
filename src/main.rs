@@ -52,6 +52,7 @@ struct App {
     sort: Sort,
     expanded: Option<String>,
     confirm_disable: Option<usize>,
+    pending_bulk: bool,
     status: Option<(String, bool)>, // (mensaje, es_error)
     admin: bool,
     show_ms_services: bool,
@@ -112,6 +113,7 @@ impl App {
             sort: Sort::Nombre,
             expanded: None,
             confirm_disable: None,
+            pending_bulk: false,
             status: None,
             admin: scan::is_admin(),
             show_ms_services: false,
@@ -175,6 +177,31 @@ impl App {
             }
         }
         self.confirm_disable = None;
+    }
+
+    fn apply_bulk(&mut self) {
+        let idxs: Vec<usize> = self.entries.iter().enumerate()
+            .filter(|(_, e)| e.enabled && e.safe_to_disable() && !e.explanation.protected)
+            .map(|(i, _)| i)
+            .collect();
+        let mut ok = 0usize;
+        let mut fail = 0usize;
+        for idx in idxs {
+            let entry = self.entries[idx].clone();
+            match scan::set_enabled(&entry, false) {
+                Ok(_) => {
+                    self.entries[idx].enabled = false;
+                    ok += 1;
+                }
+                Err(_) => fail += 1,
+            }
+        }
+        self.pending_bulk = false;
+        let extra = if fail > 0 { format!("; {fail} no se pudieron apagar (pueden necesitar administrador)") } else { String::new() };
+        self.status = Some((
+            format!("{ok} entradas apagadas del inicio{extra}. Puedes revertirlas en «Desactivados»."),
+            fail > 0,
+        ));
     }
 
     fn matches(&self, e: &Entry) -> bool {
@@ -294,7 +321,9 @@ impl App {
                 ui.set_width(ui.available_width());
                 ui.horizontal_top(|ui| {
                     let clicked = toggle_switch(ui, e.enabled, e.explanation.protected);
-                    if clicked && !e.explanation.protected {
+                    if clicked && e.explanation.protected {
+                        self.status = Some((format!("«{}» está protegido: es un servicio central de Windows y apagarlo puede romper el sistema. Por eso Arranque no lo cambia.", e.name), true));
+                    } else if clicked {
                         self.request_toggle(idx, !e.enabled);
                     }
                     ui.add_space(4.0);
@@ -455,6 +484,24 @@ impl App {
                 });
             });
 
+        if safe_on > 0 {
+            ui.add_space(12.0);
+            ui.horizontal(|ui| {
+                let btn = egui::Button::new(
+                    RichText::new(format!("Apagar ahora las {safe_on} seguras de desactivar")).color(SURFACE),
+                )
+                .fill(INK);
+                if ui.add(btn).clicked() {
+                    self.pending_bulk = true;
+                }
+                ui.label(
+                    RichText::new("Se confirma antes; todo se puede revertir en «Desactivados».")
+                        .size(12.5)
+                        .color(FAINT),
+                );
+            });
+        }
+
         ui.add_space(14.0);
         section_heading(ui, "Las que más te conviene revisar");
         let mut review: Vec<usize> = self.entries.iter().enumerate()
@@ -537,6 +584,10 @@ fn truncate(s: &str, max: usize) -> String {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.poll_scan();
+        if ctx.input(|i| i.key_pressed(egui::Key::Escape)) && self.confirm_disable.is_none() && !self.pending_bulk {
+            self.expanded = None;
+            self.search.clear();
+        }
 
         // Barra superior (48 px) sobre el marco tintado: búsqueda centrada.
         egui::TopBottomPanel::top("topbar")
@@ -617,7 +668,7 @@ impl eframe::App for App {
                         ui.label(RichText::new("Inicio de Windows").size(12.0).color(MUTED));
                     });
                 });
-                ui.add_space(18.0);
+                ui.add_space(10.0);
 
                 let c_app = self.entries.iter().filter(|e| e.kind.is_app()).count();
                 let c_svc = self.entries.iter().filter(|e| e.kind == SourceKind::Service).count();
@@ -656,12 +707,6 @@ impl eframe::App for App {
                         scan::relaunch_as_admin();
                     }
                 }
-                ui.add_space(10.0);
-                ui.label(
-                    RichText::new("Lee el registro, las carpetas de inicio, las tareas programadas y los servicios automáticos.")
-                        .size(12.0)
-                        .color(FAINT),
-                );
             });
 
         // Hoja blanca con el contenido.
@@ -691,7 +736,11 @@ impl eframe::App for App {
                     }
 
                     match self.tab {
-                        Tab::Resumen => self.view_resumen(ui),
+                        Tab::Resumen => {
+                            egui::ScrollArea::vertical().id_salt("resumen-scroll").show(ui, |ui| {
+                                self.view_resumen(ui);
+                            });
+                        }
                         Tab::Aplicaciones => {
                             ui.label(RichText::new("Aplicaciones que se encienden contigo").size(22.0).strong().color(INK));
                             ui.label(RichText::new("Registro y carpetas de inicio. Son los que ves en el Administrador de tareas; aquí además se explica cada uno.").size(13.5).color(MUTED));
@@ -811,6 +860,46 @@ impl eframe::App for App {
             } else {
                 self.confirm_disable = None;
             }
+        }
+
+        // Confirmación para apagar en lote todas las seguras.
+        if self.pending_bulk {
+            let names: Vec<String> = self.entries.iter()
+                .filter(|e| e.enabled && e.safe_to_disable() && !e.explanation.protected)
+                .map(|e| e.name.clone())
+                .collect();
+            let total = names.len();
+            egui::Window::new("Apagar las seguras")
+                .collapsible(false)
+                .resizable(false)
+                .anchor(egui::Align2::CENTER_CENTER, Vec2::ZERO)
+                .show(ctx, |ui| {
+                    ui.set_width(440.0);
+                    ui.label(RichText::new(format!("¿Apagar {total} entradas del inicio?")).size(16.0).strong().color(INK));
+                    ui.add_space(6.0);
+                    ui.label(RichText::new("Son las marcadas «Seguro desactivar»: los programas no se borran ni pierden funciones, solo dejan de abrirse solos. Todo queda en «Desactivados» para revertirlo.").size(13.5).color(MUTED));
+                    ui.add_space(8.0);
+                    egui::ScrollArea::vertical().max_height(150.0).show(ui, |ui| {
+                        for n in names.iter().take(40) {
+                            ui.label(RichText::new(format!("• {n}")).size(13.0).color(INK));
+                        }
+                        if total > 40 {
+                            ui.label(RichText::new(format!("…y {} más", total - 40)).size(13.0).color(MUTED));
+                        }
+                    });
+                    ui.add_space(12.0);
+                    ui.horizontal(|ui| {
+                        if ui.button("Cancelar").clicked() {
+                            self.pending_bulk = false;
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            let btn = egui::Button::new(RichText::new("Sí, apagarlas").color(SURFACE)).fill(INK);
+                            if ui.add(btn).clicked() {
+                                self.apply_bulk();
+                            }
+                        });
+                    });
+                });
         }
 
         let _ = StrokeKind::Middle;
