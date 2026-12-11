@@ -1,0 +1,16 @@
+# Build
+/target/
+*.exe
+*.pdb
+*.o
+
+# Capturas y salidas locales (pueden contener rutas/nombres de tu equipo)
+/captura*.png
+/scan*.json
+out/
+
+# Varios
+.env*
+.DS_Store
+Thumbs.db
+.taste-skill/
