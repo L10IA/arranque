@@ -44,9 +44,9 @@ pub enum Recommendation {
 impl Recommendation {
     pub fn label(self) -> &'static str {
         match self {
-            Recommendation::Seguro => "Seguro desactivar",
-            Recommendation::Revisar => "Revisar antes de desactivar",
-            Recommendation::Dejar => "Déjalo activado",
+            Recommendation::Seguro => "Seguro de apagar: no pierdes ninguna función",
+            Recommendation::Revisar => "Revisar antes de apagar: puede que lo uses",
+            Recommendation::Dejar => "Mejor dejarlo encendido",
         }
     }
 }
@@ -173,11 +173,12 @@ pub fn explain(name: &str, command: &str, from_windows: bool) -> Explanation {
             "Office se actualizará cuando lo abras. Puede tardar un poco más la primera vez.", Impact::Bajo, Recommendation::Seguro, false, false);
     }
 
-    // --- Servicios de Windows ------------------------------------------------
-    // (la explicación por servicio llega con el DisplayName en `name`)
+    // --- Componentes de Windows -----------------------------------------------
+    // Los servicios centrales los marca como protegidos `scan.rs`; aquí solo
+    // se describe. Las tareas de Windows se pueden apagar con confirmación.
     if from_windows && !hay.contains("program files") && !hay.contains("appdata") {
-        return ex("Componente de Windows: funciona siempre que el equipo está encendido, no solo como icono.",
-            "Desactivar un servicio de Windows puede romper funciones del sistema. Por eso Arranque lo protege: no se puede apagar desde aquí.", Impact::Alto, Recommendation::Dejar, false, true);
+        return ex("Componente de Windows: forma parte del sistema y funciona aunque no abras nada.",
+            "Puede quitar funciones del sistema (actualizaciones, diagnósticos, sincronización). Apágalo solo si sabes para qué sirve; siempre puedes volver a encenderlo.", Impact::Alto, Recommendation::Dejar, false, false);
     }
 
     // --- Heurísticas honestas para lo desconocido ----------------------------

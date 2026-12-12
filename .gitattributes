@@ -2,3 +2,4 @@
 *.ico binary
 *.png binary
 *.exe binary
+*.rgba binary

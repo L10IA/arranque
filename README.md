@@ -1,73 +1,90 @@
+<p align="center"><img src="arranque-logo.png" width="96" alt="Logo de Arranque"></p>
+
 # Arranque — qué se enciende con tu PC
 
-Pequeño programa en Rust (egui, un solo `.exe`, sin instalar nada) que lista
-**todas** las fuentes de inicio de Windows, las explica en español y permite
-encender/apagar cada una con un interruptor.
+Programa pequeño en Rust (egui, un solo `.exe`, sin instalar nada) que lista
+**todo** lo que arranca con Windows, lo explica en español y deja encender o
+apagar cada cosa con un interruptor. Cada cambio se puede deshacer.
 
 ## Qué lee
 
 | Fuente | Dónde |
 |---|---|
-| Registro de tu usuario | `HKCU\...\CurrentVersion\Run` y `RunOnce` |
-| Registro de todo el equipo | `HKLM\...\Run` (incl. `WOW6432Node`) |
+| Registro de tu usuario | `HKCU\...\CurrentVersion\Run`, `RunOnce` y `WOW6432Node\...\Run` |
+| Registro de todo el equipo | `HKLM\...\Run`, `RunOnce` y `WOW6432Node\...\Run` |
 | Carpetas de inicio | `%APPDATA%\...\Startup` y `%ProgramData%\...\Startup` (resuelve los `.lnk`) |
-| Tareas programadas | Las que se disparan al iniciar sesión o al arrancar (las de Microsoft que vienen desactivadas de fábrica no se cuentan) |
-| Servicios automáticos | `StartMode = Auto` (los de Windows están protegidos) |
+| Estado de Windows | `Explorer\StartupApproved` (lo que apagaste en el Administrador de tareas aparece apagado aquí) |
+| Tareas programadas | Las que se disparan al iniciar sesión o al arrancar |
+| Servicios | Los automáticos (los centrales de Windows están protegidos) |
+
+De cada programa muestra su **nombre real, fabricante e icono**, leídos del
+propio ejecutable, en vez del nombre interno del registro
+(«Google Chrome» en lugar de `GoogleChromeAutoLaunch_A2E8…`).
 
 ## Qué hace al apagar algo
 
-Nada se borra. Cada programa apagado se guarda en
-`%LOCALAPPDATA%\Arranque\disabled.json` y puedes revertirlo desde la pestaña
-**Desactivados**:
+Nada se desinstala ni se borra:
 
-- **Registro**: se quita el valor de `Run` y se guarda su contenido exacto.
-- **Carpeta de inicio**: el acceso directo se mueve a
-  `%LOCALAPPDATA%\Arranque\startup-disabled\`.
-- **Tarea programada**: `schtasks /change /disable`.
-- **Servicio** (solo de terceros): `sc config start= disabled`.
+- **Registro `Run` y carpetas de inicio**: usa `StartupApproved`, el mismo
+  mecanismo que el Administrador de tareas. El programa sigue registrado y
+  Windows simplemente no lo lanza. Las apps que se vuelven a registrar solas
+  (Edge, Teams…) no pueden deshacerlo.
+- **`RunOnce`** (no admite `StartupApproved`): se guarda una copia exacta,
+  con su tipo (`REG_SZ` o `REG_EXPAND_SZ`), en
+  `%LOCALAPPDATA%\Arranque\disabled.json` y se quita.
+- **Tareas programadas**: `schtasks /change /disable`.
+- **Servicios de terceros**: `sc config start= disabled`, recordando si eran
+  «automático» o «automático (retrasado)» para restaurarlos igual.
 
-Los servicios de Windows y los componentes de seguridad están marcados como
-**protegidos** y no se pueden apagar desde la app. Para el registro del
-equipo, los servicios y algunas tareas hace falta ser administrador: el
-botón «Reiniciar como administrador» reabre la app elevada.
+Tras cada cambio aparece un aviso con **Deshacer**. Lo apagado se ve en la
+sección **Apagadas**, con «Volver a encender todas».
+
+Los servicios centrales de Windows están protegidos. Lo de todo el equipo
+(registro `HKLM`, servicios, muchas tareas de Windows) necesita permisos de
+administrador: el botón «Abrir como administrador» reabre la app con el aviso
+de Windows (UAC) y cierra la anterior.
 
 ## Explicaciones e impacto
 
-Cada entrada trae qué es, qué pasa si lo apagas, su impacto (bajo / medio /
-alto) y una recomendación («Seguro desactivar», «Revisar», «Déjalo
-activado»). Los programas conocidos (OneDrive, Teams, Steam, Docker, …)
-están curados a mano; lo desconocido se dice tal cual («no identificado»)
-en vez de inventar una descripción.
+Cada entrada dice qué es, qué pasa si la apagas, su impacto (bajo, medio o
+alto) y una recomendación: «Seguro de apagar», «Revisar» o «Mejor dejarlo».
+Los programas habituales (OneDrive, Teams, Steam, Docker…) están descritos a
+mano; lo que no se reconoce se dice tal cual, sin inventar.
+
+En el Resumen, «Revisar y apagar» muestra las entradas seguras para elegir
+cuáles apagar de una vez.
 
 ## Ligero, de verdad
 
-- Un único ejecutable (~3,6 MB). Sin instalador, sin servicios, sin
-  bandeja, sin red. Cerrada la ventana, el uso es cero.
-- Solo lee el sistema al abrirse (una pasada por `reg`, `schtasks` vía una
-  sola llamada a PowerShell, y `sc` bajo demanda al cambiar algo).
-- DPI-aware (PerMonitorV2) para que se vea nítido al 150 % de escala.
+- Un único ejecutable de ~3,7 MB. Sin instalador, servicios, bandeja ni red.
+- Registro, servicios, accesos directos, nombres e iconos se leen con la API
+  de Windows directamente: la lista aparece en menos de medio segundo. Solo
+  las tareas programadas usan una consulta de PowerShell, en segundo plano.
+- Sin animaciones permanentes: en reposo no gasta CPU. Cerrada la ventana, no
+  queda nada en ejecución.
+- Nítido con cualquier escala de pantalla (DPI por monitor).
 
 ## Privacidad y seguridad
 
 - Sin red, sin cuentas, sin telemetría: nada sale de tu equipo.
-- Lo único que se guarda al desactivar algo es `disabled.json` en
-  `%LOCALAPPDATA%\Arranque\` (y los accesos directos movidos a su subcarpeta
-  `startup-disabled\`), para poder revertirlo todo.
-- Los servicios centrales de Windows están protegidos (apagarlos puede
-  romper el sistema); todo lo demás es administrable —con confirmación si
-  es de impacto alto o un servicio— desde los interruptores, o en lote con
-  «Apagar ahora las seguras» en el Resumen. Nada se ejecuta elevado sin que lo pidas con
-  el botón «Reiniciar como administrador» (UAC de Windows).
+- Solo guarda `disabled.json` en `%LOCALAPPDATA%\Arranque\` para poder
+  revertir lo que no admite `StartupApproved`.
+- Más detalles en [SECURITY.md](SECURITY.md).
 
 ## Uso
 
 ```text
-arranque.exe            Abre la ventana
-arranque.exe --scan     Imprime todas las entradas en JSON y sale
-arranque.exe --set <id> on|off
-                        Enciende/apaga una entrada por su id (útil para scripts)
-arranque.exe --version
+Arranque.exe                  abre la ventana
+Arranque.exe --scan           imprime todas las entradas en JSON
+Arranque.exe --set <id> on|off
+Arranque.exe --version
 ```
+
+Es una aplicación de ventana, así que desde PowerShell conviene encadenar la
+salida para que espere al resultado: `.\Arranque.exe --scan | Out-File lista.json`.
+
+Atajos: `Ctrl+F` buscar, `F5` volver a leer, `Esc` cerrar detalles o borrar la
+búsqueda.
 
 ## Compilar
 
@@ -75,17 +92,20 @@ arranque.exe --version
 cargo build --release
 ```
 
-En Windows con el target GNU (`x86_64-pc-windows-gnu`) hace falta
-`dlltool` en el PATH (p. ej. WinLibs/MinGW-w64 vía winget). Con el target
-MSVC no hace falta nada extra.
+Con el target GNU (`x86_64-pc-windows-gnu`) hace falta `dlltool` en el PATH
+(por ejemplo WinLibs/MinGW-w64 con winget); `windres`, si está, incrusta el
+icono en el `.exe`. Con el target MSVC no hace falta nada extra.
+
+Para diagnosticar tiempos de lectura: `set ARRANQUE_LOG=ruta\registro.log`.
 
 ## Estructura
 
-- `src/main.rs` — interfaz egui (hoja blanca sobre marco tintado, tokens
-  framed-sheet: un solo acento, sin sombras ni gradientes).
-- `src/scan.rs` — lectura de las cinco fuentes, almacén `disabled.json` y
-  operaciones de activar/desactivar.
-- `src/catalog.rs` — explicaciones, impacto y recomendación por programa.
+- `src/main.rs`: interfaz egui.
+- `src/scan.rs`: inventario, almacén `disabled.json` y cambios.
+- `src/native.rs`: lecturas nativas de Win32 (registro, servicios, `.lnk`,
+  versión e iconos).
+- `src/catalog.rs`: explicaciones, impacto y recomendación por programa.
+- `arranque.ico`, `assets/icon-128.rgba`: icono de la app y de la ventana.
 
 ## Créditos
 

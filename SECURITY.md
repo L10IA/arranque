@@ -1,27 +1,46 @@
 # Seguridad
 
 Arranque es una app de escritorio local: no tiene red, cuentas, telemetría
-ni servidor. Todo lo que lee (registro, carpetas de inicio, tareas y
-servicios) se queda en tu equipo, y todo lo que guarda al desactivar algo
-vive en `%LOCALAPPDATA%\Arranque\disabled.json` (+ la carpeta
-`startup-disabled\` para accesos directos), para poder revertirlo.
+ni servidor. Todo lo que lee se queda en tu equipo. Lo único que escribe en
+disco es `%LOCALAPPDATA%\Arranque\disabled.json`, con la copia de lo que no
+admite `StartupApproved` (valores de `RunOnce`, servicios apagados y
+entradas apagadas por versiones anteriores), para poder revertirlo.
 
-Notas de diseño relevantes:
+## Decisiones de diseño
 
-- Los cambios del sistema exigen los permisos normales de Windows; la app
-  no eleva privilegios por sí misma (el botón «Reiniciar como
-  administrador» abre una instancia nueva y elevada, con UAC).
-- Los servicios centrales de Windows están marcados «protegidos» y la app
-  no permite desactivarlos. Todo lo demás —incluidos servicios de terceros,
-  tareas de Microsoft y entradas del registro— es administrable, con
-  confirmación previa si es de impacto alto o un servicio.
-- Desactivar un servicio o algo de impacto alto pide confirmación previa.
-- Los comandos a `reg`/`schtasks`/`sc` se lanzan sin shell (argumentos
-  separados), nunca concatenados en una cadena de shell.
+- **Cambios reversibles y nativos de Windows.** Las entradas de `Run` y de
+  las carpetas de inicio se apagan con `StartupApproved` (como el
+  Administrador de tareas): no se borra ningún valor ni archivo.
+- **Sin elevación implícita.** La app se ejecuta con los permisos del
+  usuario. «Abrir como administrador» lanza una instancia nueva con
+  `ShellExecuteW("runas")`, es decir, con el aviso de UAC de Windows.
+- **Protecciones.** Los servicios centrales de Windows no se pueden apagar.
+  Apagar un servicio, una tarea de Windows o algo de impacto alto pide
+  confirmación; el apagado en lote muestra la lista y deja desmarcar.
+- **Sin inyección de comandos.** El registro se escribe con la API Win32
+  (`RegSetKeyValueW`), sin pasar datos por la línea de comandos. `schtasks` y
+  `sc` se lanzan sin shell, con argumentos separados. El único script de
+  PowerShell (lectura de tareas) es una constante del programa y no recibe
+  datos del usuario.
+- **Procesos sin ventana.** Los procesos auxiliares se crean con
+  `CREATE_NO_WINDOW`.
+- **Almacén robusto.** `disabled.json` solo se actualiza después de que el
+  cambio se aplique, y se escribe de forma atómica (temporal + renombrado).
+  Si un cambio falla (por ejemplo, por falta de permisos), no queda ningún
+  registro a medias.
+- **Código `unsafe` acotado.** Las llamadas a Win32 están en `src/native.rs`
+  y en el módulo `win` de `src/scan.rs`: búferes con tamaño comprobado,
+  lecturas del formato `.lnk` con límites verificados y liberación de cada
+  manejador (`RegCloseKey`, `CloseServiceHandle`, `DestroyIcon`,
+  `DeleteObject`).
+
+## Dependencias
+
+Solo `eframe`/`egui` y `serde`/`serde_json`, fijadas en `Cargo.lock`. El
+repositorio tiene activadas las alertas y actualizaciones de seguridad de
+Dependabot y el escaneo de secretos con protección al subir.
 
 ## Reportar un problema
 
-Si encuentras un fallo de seguridad, abre un aviso en GitHub Security
-Advisories del repositorio (o un issue si no revela nada explotable).
-Dependencias: solo `eframe`/`egui` y `serde`; se recomienda activar
-Dependabot en GitHub para vigilar avisos de RustSec.
+Abre un aviso privado en *Security → Advisories* del repositorio, o un issue
+si no revela nada explotable.
